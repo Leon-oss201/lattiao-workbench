@@ -1,5 +1,5 @@
 // Service Worker for Lattiao Travel Journal PWA v98
-const CACHE_NAME = 'lattiao-travel-v144.44';
+const CACHE_NAME = 'lattiao-travel-v144.45';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

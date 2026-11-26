@@ -427,10 +427,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .trip-row-card.trc-finished{opacity:.82;}
 .trip-row-card.trc-finished .trc-cover{filter:saturate(.55);}
 /* v73: mini stats under profile */
-.pro-highlights{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 16px;}
-.pro-highlight{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:10px 12px;}
+.pro-highlights{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 16px 12px;}
+.pro-highlight{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-sm,var(--shadow));padding:12px 14px;}
 .pro-highlight .ph-v{font-size:13px;font-weight:700;color:var(--primary-dark);line-height:1.5;}
-.pro-highlight .ph-l{font-size:11px;color:var(--text-light);margin-top:2px;}
+.pro-highlight .ph-l{font-size:11px;color:var(--text-light);margin-top:3px;}
 
 /* FAB */
 .fab{position:fixed;right:20px;bottom:96px;width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,#FFA65A,#FF8C42);color:#2A1A0E;border:none;font-size:24px;box-shadow:0 6px 20px rgba(255,140,66,.4);cursor:pointer;z-index:99;display:flex;align-items:center;justify-content:center;transition:transform .2s,opacity .2s;}
@@ -542,6 +542,25 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .pi-cell span{font-size:11px;color:var(--text-sec);}
 .pi-cell.on{border-color:var(--primary);background:var(--primary-light);}
 .pi-cell.on span{color:var(--primary-dark);font-weight:600;}
+/* ==== v144.45: 「我的」页视觉重整 —— 统一卡片语言：白底 card + 细边框 + 轻阴影 + 16 圆角 ==== */
+.pro-card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-sm,var(--shadow));padding:15px 16px;}
+.pro-card-hd{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--text);margin-bottom:14px;}
+.pro-card-hd .pch-ico{font-size:15px;}
+.pro-card-hd .pch-side{margin-left:auto;font-size:11px;font-weight:400;color:var(--text-light);}
+.pro-num{font-size:19px;font-weight:800;color:var(--primary-dark);line-height:1.15;letter-spacing:-.3px;}
+.pro-num-l{font-size:11px;color:var(--text-light);margin-top:5px;}
+.pro-grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;}
+.pro-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.pro-chip{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:7px 4px;text-align:center;font-size:11px;color:var(--text-sec);}
+.pro-chip b{display:block;font-size:14px;font-weight:800;color:var(--primary-dark);margin-bottom:2px;}
+.pro-note{font-size:11px;color:var(--text-sec);line-height:1.7;margin-top:12px;padding-top:11px;border-top:1px solid var(--border);}
+.pro-share{margin-top:11px;}
+.pro-foot{margin:0 16px 12px;background:linear-gradient(135deg,#7C3AED,#EC4899);border-radius:16px;padding:15px 16px;color:#fff;display:flex;align-items:center;justify-content:space-between;cursor:pointer;box-shadow:0 6px 18px rgba(124,58,237,.28);}
+.pro-foot .pf-t{font-size:14px;font-weight:700;}
+.pro-foot .pf-s{font-size:11px;opacity:.92;margin-top:4px;}
+.pro-foot .pf-a{font-size:22px;font-weight:700;}
+/* 这几个 host 的 innerHTML 自带卡片底，host 本身只负责外边距 */
+#pro-couple,#pro-syncscore{margin:0 16px 12px;}
 /* ==== v144.14: 今日回忆 / 双人默契值 / 成就徽章墙 ==== */
 /* 今日回忆卡：左图右文，像一张从相册里掉出来的拍立得 */
 .mem-card{margin:0 16px 12px;background:linear-gradient(135deg,#FFF7FB,#F5F0FF);border:1px solid var(--border);border-radius:16px;padding:12px;box-shadow:var(--shadow-sm);display:flex;gap:12px;align-items:center;}
@@ -552,7 +571,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .mem-t{font-size:13px;color:var(--text-sec);line-height:1.5;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
 .mem-date{font-size:11px;color:var(--text-light);margin-top:4px;}
 /* 默契值卡 */
-.ss-card{background:linear-gradient(135deg,#FFE9F3,#EDE4FF);border:1px solid var(--border);border-radius:14px;padding:14px;}
+.ss-card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-sm,var(--shadow));padding:15px 16px;}
 .ss-top{display:flex;align-items:center;gap:14px;}
 .ss-ring{width:72px;height:72px;flex-shrink:0;position:relative;}
 .ss-ring svg{transform:rotate(-90deg);}
@@ -562,16 +581,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .ss-k{font-size:12px;font-weight:700;color:var(--primary-dark);}
 .ss-t{font-size:12px;color:var(--text-sec);line-height:1.6;margin-top:4px;}
 .ss-sub{font-size:11px;color:var(--primary-dark);font-weight:600;margin-top:3px;}
-.ss-nav{font-size:11px;font-weight:600;color:var(--primary);margin-top:8px;padding-top:8px;border-top:1px dashed rgba(124,58,237,.22);}
-.ss-facts{display:flex;gap:12px;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(124,58,237,.22);}
-.ss-fact{font-size:11px;color:var(--text-sec);}
-.ss-fact b{color:var(--primary-dark);font-size:13px;}
+.ss-nav{font-size:11px;font-weight:600;color:var(--primary);margin-top:12px;padding-top:11px;border-top:1px solid var(--border);}
+.ss-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;padding-top:11px;border-top:1px solid var(--border);}
+.ss-fact{font-size:11px;color:var(--text-sec);text-align:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:7px 4px;line-height:1.4;}
+.ss-fact b{display:block;color:var(--primary-dark);font-size:15px;margin-bottom:1px;}
 /* 徽章墙 */
 .bd-head{display:flex;align-items:center;margin-bottom:10px;}
 .bd-title{font-size:12px;font-weight:700;color:var(--primary-dark);}
 .bd-count{margin-left:auto;font-size:11px;color:var(--text-light);}
-.bd-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
-.bd-item{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 2px;border-radius:12px;background:var(--surface);border:1px solid var(--border);text-align:center;}
+.bd-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;}
+.bd-item{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px;border-radius:12px;background:var(--surface);border:1px solid var(--border);text-align:center;}
 .bd-item .bd-ico{font-size:22px;line-height:1;filter:grayscale(1);opacity:.35;}
 .bd-item .bd-nm{font-size:11px;color:var(--text-light);line-height:1.3;}
 .bd-item .bd-pr{font-size:11px;color:var(--text-light);}
@@ -910,10 +929,13 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 .profile-info .p-tags{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;}
 .profile-info .p-tag{font-size:11px;background:var(--primary-light);padding:3px 8px;border-radius:8px;color:var(--primary-dark);font-weight:600;}
 
-.pro-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:0;padding:14px 18px 0;}
+.profile-stats-card{margin:0 16px 12px;background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-sm,var(--shadow));padding:15px 12px;}
+.pro-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:0;}
+.pro-stat{position:relative;}
+.pro-stat+.pro-stat:before{content:'';position:absolute;left:0;top:4px;bottom:4px;width:1px;background:var(--border);}
 .pro-stat{text-align:center;}
-.pro-stat .ps-v{font-size:18px;font-weight:700;color:var(--primary-dark);}
-.pro-stat .ps-l{font-size:11px;color:var(--text-light);margin-top:2px;}
+.pro-stat .ps-v{font-size:20px;font-weight:800;color:var(--primary-dark);line-height:1.15;letter-spacing:-.3px;}
+.pro-stat .ps-l{font-size:11px;color:var(--text-light);margin-top:5px;}
 
 /* v109: guest mode — make room for the pinned read-only banner */
 body.guest-mode{padding-top:34px;}
@@ -1888,17 +1910,19 @@ setTimeout(function(){
         <!-- v144.7: 删掉「已走过 N 城 / N 张照片」标签行 —— 与下方统计条和里程碑卡完全重复 -->
       </div>
     </div>
-    <div class="pro-stats" data-page-node-id="rziCZMlD1cWAWU2yf9TVUU">
-      <div class="pro-stat" data-page-node-id="UupaSOAxDrg5Eu5FENswxp"><div class="ps-v" id="ps-trips" data-page-node-id="XaUNGZKUursgsnsHNWIuDI">0</div><div class="ps-l" data-page-node-id="7WFdCldaUhJKcwTUgsRn4D">次旅行</div></div>
-      <div class="pro-stat" data-page-node-id="g2dtxbsyAeoul2XOKOrbSw"><div class="ps-v" id="ps-photos" data-page-node-id="7MsQ9zUSez0FNA5VT4mqdV">0</div><div class="ps-l" data-page-node-id="pSOXDnRDdZvGgQN5aQAk2n">张照片</div></div>
-      <div class="pro-stat" data-page-node-id="h93SUOFYSUWWg43U7uJjvN"><div class="ps-v" id="ps-km" data-page-node-id="yslMjFgn16H9TxLS94vpUg">0</div><div class="ps-l" data-page-node-id="WB2GGowjlIpBzvA1YGln3M">座城市</div></div>
-    </div>
-    <div class="pro-footprint-card" onclick="openFootprintMap()" style="margin:0 16px 12px;background:linear-gradient(135deg,#7C3AED,#EC4899);border-radius:14px;padding:14px 16px;color:#fff;display:flex;align-items:center;justify-content:space-between;cursor:pointer;box-shadow:0 6px 18px rgba(124,58,237,.28);">
-      <div>
-        <div style="font-size:14px;font-weight:700;">🗺️ 精确足迹</div>
-        <div style="font-size:11px;opacity:.92;margin-top:3px;" id="fp-card-sub">按真实 GPS 坐标画出航行轨迹</div>
+    <div class="profile-stats-card">
+      <div class="pro-stats" data-page-node-id="rziCZMlD1cWAWU2yf9TVUU">
+        <div class="pro-stat" data-page-node-id="UupaSOAxDrg5Eu5FENswxp"><div class="ps-v" id="ps-trips" data-page-node-id="XaUNGZKUursgsnsHNWIuDI">0</div><div class="ps-l" data-page-node-id="7WFdCldaUhJKcwTUgsRn4D">次旅行</div></div>
+        <div class="pro-stat" data-page-node-id="g2dtxbsyAeoul2XOKOrbSw"><div class="ps-v" id="ps-photos" data-page-node-id="7MsQ9zUSez0FNA5VT4mqdV">0</div><div class="ps-l" data-page-node-id="pSOXDnRDdZvGgQN5aQAk2n">张照片</div></div>
+        <div class="pro-stat" data-page-node-id="h93SUOFYSUWWg43U7uJjvN"><div class="ps-v" id="ps-km" data-page-node-id="yslMjFgn16H9TxLS94vpUg">0</div><div class="ps-l" data-page-node-id="WB2GGowjlIpBzvA1YGln3M">座城市</div></div>
       </div>
-      <div style="font-size:22px;font-weight:700;">→</div>
+    </div>
+    <div class="pro-footprint-card pro-foot" onclick="openFootprintMap()">
+      <div>
+        <div class="pf-t">🗺️ 精确足迹</div>
+        <div class="pf-s" id="fp-card-sub">按真实 GPS 坐标画出航行轨迹</div>
+      </div>
+      <div class="pf-a">→</div>
     </div>
     <div class="pro-highlights" id="pro-highlights" style="display:none;" data-page-node-id="tetEDb5ogqZmX8134uc7Bw">
       <div class="pro-highlight" id="ph-card-far" data-page-node-id="D4yeg0t5qvEgZZtbJPBJOf"><div class="ph-v" id="ph-farthest" data-page-node-id="SjkIzjyNb5gA0YWpqF5MQ4">—</div><div class="ph-l" data-page-node-id="Scuuf6vtp83hSrWGbvClsG">最远目的地</div></div>
@@ -1906,11 +1930,11 @@ setTimeout(function(){
     </div>
     <!-- v144.30: 双人专属「我们的数字」—— 同类 App 全是单人 + 社交，这是你唯一的护城河，
          之前只有一个「默契值」，没被系统化成能晒的成果。 -->
-    <div id="pro-couple" style="display:none;margin:0 16px 12px;"></div>
-    <div class="pro-highlight" id="pro-summary" style="display:none;margin:0 16px 12px;background:var(--summary-grad);border:1px solid var(--border);border-radius:12px;padding:12px 14px;" data-page-node-id="ULKeKQtgrC0dLFOpoCNGLx"></div>
-    <div id="pro-syncscore" style="display:none;margin:0 16px 12px;" data-page-node-id="ss14414a001"></div>
-    <div id="pro-badges" style="display:none;margin:0 16px 12px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;" data-page-node-id="bd14414a001"></div>
-    <div id="pro-joy-timeline" style="display:none;margin:0 16px 12px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;" data-page-node-id="acw5FADFZczTAF8BtqGMnt"></div>
+    <div id="pro-couple" style="display:none;"></div>
+    <div class="pro-card" id="pro-summary" style="display:none;" data-page-node-id="ULKeKQtgrC0dLFOpoCNGLx"></div>
+    <div id="pro-syncscore" style="display:none;" data-page-node-id="ss14414a001"></div>
+    <div class="pro-card" id="pro-badges" style="display:none;" data-page-node-id="bd14414a001"></div>
+    <div class="pro-card" id="pro-joy-timeline" style="display:none;" data-page-node-id="acw5FADFZczTAF8BtqGMnt"></div>
     <div id="pro-menu" data-page-node-id="05w30KdjUzokWRCOFnrZC4"></div>
     <input type="file" id="import-input" accept=".json" style="display:none;" onchange="importData(event)" data-page-node-id="PAns7x1Ptb5bclx2e4T7pP">
     <div class="home-section" style="text-align:center;color:var(--text-light);font-size:11px;" data-page-node-id="gs2pRbdDHj2pohB52hFryE">薄荷旅行手账 <span id="app-version-footer" data-page-node-id="hCWV9lFKmaWEJPPk9o6vUW">v4.0</span> · 记录每一段旅程 ✨</div>
@@ -2923,7 +2947,7 @@ function checkForUpdateManual(){
 }
 // ============ Data ============
 // App version — bump this on every release so users can check the version they run.
-var APP_VERSION='v144.44';
+var APP_VERSION='v144.45';
 var STORAGE_KEY='lattiao_v4_data';
 var data={trips:[],guides:[],favorites:[],settings:{name:'',slogan:'让每一次出行都值得期待',city:'杭州',heroTitle:'杭州旅行计划'},tools:{pomo:[],notes:[],remindDone:[]}};
 var calDate=new Date();
@@ -9411,7 +9435,7 @@ function renderBadgeWall(){
       '<div class="bd-nm">'+escapeHTML(b.t)+'</div>'+
       '<div class="bd-pr">'+escapeHTML(pr)+'</div></div>';
   }).join('');
-  host.innerHTML='<div class="bd-head"><span class="bd-title">🏅 成就徽章</span><span class="bd-count">'+got+' / '+list.length+' 已解锁</span></div>'+
+  host.innerHTML='<div class="pro-card-hd bd-head"><span class="pch-ico">🏅</span><span class="bd-title">成就徽章</span><span class="bd-count">'+got+' / '+list.length+' 已解锁</span></div>'+
     '<div class="bd-grid">'+html+'</div>';
   host.style.display='block';
 }
@@ -11043,20 +11067,18 @@ function renderCoupleStats(){
   var st=coupleStats();
   if(!st.days||!st.photos&&!st.cities){ box.style.display='none'; return; }
   var who=st.names.length?st.names.join(' × '):'我们';
-  var h='<div style="background:linear-gradient(135deg,var(--primary-lighter),var(--accent-soft));border:1px solid var(--border);border-radius:14px;padding:13px 14px;">'+
-    '<div style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--primary-dark);margin-bottom:9px;">'+
-      '<span>💞 我们的数字</span><span style="margin-left:auto;font-size:11px;font-weight:400;color:var(--text-light);">'+escapeHTML(who)+'</span>'+
+  var h='<div class="pro-card">'+
+    '<div class="pro-card-hd"><span class="pch-ico">💞</span><span>我们的数字</span><span class="pch-side">'+escapeHTML(who)+'</span></div>'+
+    '<div class="pro-grid4">'+
+      '<div><div class="pro-num">'+st.days+'</div><div class="pro-num-l">在一起天</div></div>'+
+      '<div><div class="pro-num">'+st.cities+'</div><div class="pro-num-l">共同城</div></div>'+
+      '<div><div class="pro-num">'+st.photos+'</div><div class="pro-num-l">一起拍</div></div>'+
+      '<div><div class="pro-num">'+(st.mine+st.theirs)+'</div><div class="pro-num-l">互写小确幸</div></div>'+
     '</div>'+
-    '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">'+
-      '<div><div style="font-size:17px;font-weight:800;color:var(--primary-dark);">'+st.days+'</div><div style="font-size:11px;color:var(--text-sec);">在一起天</div></div>'+
-      '<div><div style="font-size:17px;font-weight:800;color:var(--primary-dark);">'+st.cities+'</div><div style="font-size:11px;color:var(--text-sec);">共同城</div></div>'+
-      '<div><div style="font-size:17px;font-weight:800;color:var(--primary-dark);">'+st.photos+'</div><div style="font-size:11px;color:var(--text-sec);">一起拍</div></div>'+
-      '<div><div style="font-size:17px;font-weight:800;color:var(--primary-dark);">'+(st.mine+st.theirs)+'</div><div style="font-size:11px;color:var(--text-sec);">互写小确幸</div></div>'+
-    '</div>'+
-    '<div style="font-size:11px;color:var(--text-sec);margin-top:9px;line-height:1.6;">'+
+    '<div class="pro-note">'+
       '你写了 '+st.mine+' 条'+(st.theirs?('，'+escapeHTML(st.names[0]||'TA')+'写了 '+st.theirs+' 条'):'')+' · 一起走过 '+st.cities+' 座城市'+
     '</div>'+
-    '<button class="btn btn-ghost btn-sm" style="width:100%;margin-top:9px;background:#fff;" onclick="shareCoupleStats()">📤 分享我们的数字</button>'+
+    '<button class="btn btn-ghost btn-sm pro-share" style="width:100%;" onclick="shareCoupleStats()">📤 分享我们的数字</button>'+
   '</div>';
   box.innerHTML=h;
   box.style.display='block';
