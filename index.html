@@ -1358,6 +1358,28 @@ img.photo-fade.loaded{opacity:1;}
 .album-sel-actions .btn-danger{background:#EF4444;color:#fff;}
 .pv-cover{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:rgba(124,58,237,.92);color:#fff;border:none;border-radius:999px;padding:10px 18px;font-size:13px;font-family:inherit;cursor:pointer;z-index:5;display:none;}
 .pv-cover.show{display:block;}
+
+/* ==== v144.46 全 UI 统一卡片语言（推广 v144.45 我的页体系）====
+   原则：只统一规格（圆角16/细边框/柔和阴影），收敛杂色底；
+   保留品牌焦点渐变（CTA/足迹/详情hero/FAB/日历状态/封面占位）；
+   不动 DOM id/class/文案/间距/字号，深色全靠 CSS 变量自动翻深。 */
+/* 1) 圆角统一 16px（原 18/14/12 混用） */
+.trip-card,.trip-row-card,.upcoming-card,.quick-card,.tl-card,.daily-card,
+.menu-card,.cd-card,.joy-card,.todo-card,.collab-card,.budget-forecast-card,
+.budget-stat,.budget-cat-chart,
+.profile-stats-card,.pro-card,.ss-card,.trip-section-card,.td-section-card,
+.cta-card{ border-radius:16px; }
+/* 2) 原本无边框的白卡补细边框 + 统一柔和阴影 */
+.trip-card,.trip-row-card,.upcoming-card,.quick-card,.tl-card,.daily-card,
+.menu-card,.cd-card,.joy-card,.budget-forecast-card,.budget-stat,.budget-cat-chart{
+  border:1px solid var(--border);
+  box-shadow:var(--shadow-sm,var(--shadow));
+}
+/* trip-card 是封面+body 组合，边框要包住整体；封面顶角跟随圆角 */
+.trip-card .tc-cover,.trip-big-cover{border-radius:15px 15px 0 0;}
+/* 3) 收敛杂色底：情侣回忆卡、统计卡改成统一白卡 */
+.mem-card{background:var(--card);box-shadow:var(--shadow-sm,var(--shadow));}
+.ps-card{background:var(--card);box-shadow:var(--shadow-sm,var(--shadow));border-radius:16px;}
 </style>
 </head>
 <body data-page-node-id="z9CEYAYI1Ae8o6oheeVF2q">
@@ -2947,7 +2969,7 @@ function checkForUpdateManual(){
 }
 // ============ Data ============
 // App version — bump this on every release so users can check the version they run.
-var APP_VERSION='v144.45';
+var APP_VERSION='v144.46';
 var STORAGE_KEY='lattiao_v4_data';
 var data={trips:[],guides:[],favorites:[],settings:{name:'',slogan:'让每一次出行都值得期待',city:'杭州',heroTitle:'杭州旅行计划'},tools:{pomo:[],notes:[],remindDone:[]}};
 var calDate=new Date();
