@@ -1380,6 +1380,38 @@ img.photo-fade.loaded{opacity:1;}
 /* 3) 收敛杂色底：情侣回忆卡、统计卡改成统一白卡 */
 .mem-card{background:var(--card);box-shadow:var(--shadow-sm,var(--shadow));}
 .ps-card{background:var(--card);box-shadow:var(--shadow-sm,var(--shadow));border-radius:16px;}
+/* ===== v144.47 问题全修：标题断行 / 相册对比度 / 详情页卡片语言 / 预算页消重 ===== */
+.home-hero-text{right:56px;}
+.home-hero h1{max-width:100%;overflow-wrap:anywhere;}
+.album-cell .album-info{color:var(--text-sec);background:var(--card);}
+.album-cell .album-info .ais-l{color:var(--text-sec);}
+#page-budget .budget-chart-card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-sm,var(--shadow));padding:12px 14px !important;margin:0 18px 12px;}
+#page-budget .budget-chart-card .budget-cat-chart{box-shadow:none;border:none;padding:0;}
+#page-budget .budget-chart-card #budget-daily-chart{padding:0;margin:12px 0 0;}
+#page-budget .home-section{padding-bottom:10px;}
+#page-budget .budget-stats{margin-bottom:10px;}
+#page-trip-detail .td-weather{margin:12px 18px;border:1px solid var(--border);border-radius:16px;padding:12px 14px;}
+#page-trip-detail .td-day-pills{margin:0 18px 12px;border-radius:16px;border:1px solid var(--border);}
+#page-trip-detail .weather-alert.mood{border:1px solid var(--primary-lighter);animation:none;background:var(--primary-lighter);}
+#page-trip-detail .td-section{background:var(--card);border:1px solid var(--border);border-radius:16px;margin:12px 18px;padding:12px 14px;box-shadow:var(--shadow-sm,var(--shadow));}
+#page-trip-detail .swipe-hint{color:var(--text-light);padding:4px 0 0;}
+#page-trip-detail .timeline::before{background:var(--primary-lighter);}
+#page-budget .budget-hero{padding:14px 18px 12px;}
+#page-budget .budget-summary{margin-top:-24px;margin-bottom:10px;padding:14px 16px;}
+#page-budget .budget-stat{padding:10px;}
+#page-budget .section-head{margin-bottom:8px;}
+#page-budget .cat-bar-row{margin-bottom:6px;}
+#page-budget .daily-card{padding:10px;}
+#page-budget .daily-card .dc-title{margin-bottom:8px;}
+#page-budget .daily-chart{height:70px;}
+#page-budget .budget-chart-card{padding:10px 14px !important;margin-bottom:10px;}
+#page-budget .budget-chart-card #budget-daily-chart{margin-top:10px;}
+#page-budget .budget-forecast-card{padding:12px 14px;}
+#page-budget .bfc-bar{margin:8px 0 6px;}
+#page-budget .budget-trip{margin-bottom:10px;}
+#page-budget .budget-trip-head{margin-bottom:6px;}
+#page-budget #budget-forecast-section{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-sm,var(--shadow));padding:12px 14px !important;margin:0 18px 12px;}
+#page-budget #budget-forecast{background:none;box-shadow:none;border:none;padding:0;}
 </style>
 </head>
 <body data-page-node-id="z9CEYAYI1Ae8o6oheeVF2q">
@@ -1872,11 +1904,11 @@ setTimeout(function(){
       <div class="budget-stat" data-page-node-id="QbSzvtlS2KB9EtKrPMTbJE"><div class="bs-icon" data-page-node-id="F6FTnpbLxAfYCbKyJwZbAw">💳</div><div class="bs-amt spent" id="stat-spent" data-page-node-id="FNIB4AM3EscRaYUWI0s9Y1">¥0</div><div class="bs-lab" data-page-node-id="fEbYlZqrN80twp77xDPMfR">已支付</div></div>
       <div class="budget-stat" data-page-node-id="LjgzO4nh7OckTEhbnEam7Y"><div class="bs-icon" data-page-node-id="CmFzoMK60RtrIMq6XQINiB">💰</div><div class="bs-amt left" id="stat-left" data-page-node-id="I2veiGVLQNsQsgM68knSbZ">¥0</div><div class="bs-lab" data-page-node-id="5AG8aYCY8dal8FhGFnEsL5">剩余预算</div></div>
     </div>
-    <div class="home-section" style="padding:0 18px 14px;">
+    <div class="home-section budget-chart-card">
       <div class="section-head"><h2>花销占比</h2><span class="sh-sub" id="cat-chart-sub"></span></div>
       <div class="budget-cat-chart" id="budget-cat-chart"></div>
+      <div id="budget-daily-chart" data-page-node-id="0NSYnmiUAvq3Y3PBWNkKr0"></div>
     </div>
-    <div id="budget-daily-chart" style="padding:0 18px;margin-bottom:14px;" data-page-node-id="0NSYnmiUAvq3Y3PBWNkKr0"></div>
     <div class="home-section" id="budget-forecast-section" style="padding:0 18px 14px;display:none;" data-page-node-id="bfc">
       <div class="section-head"><h2>预算预测</h2><span class="sh-sub" id="forecast-sub"></span></div>
       <div id="budget-forecast" class="budget-forecast-card"></div>
@@ -2969,7 +3001,7 @@ function checkForUpdateManual(){
 }
 // ============ Data ============
 // App version — bump this on every release so users can check the version they run.
-var APP_VERSION='v144.46';
+var APP_VERSION='v144.47';
 var STORAGE_KEY='lattiao_v4_data';
 var data={trips:[],guides:[],favorites:[],settings:{name:'',slogan:'让每一次出行都值得期待',city:'杭州',heroTitle:'杭州旅行计划'},tools:{pomo:[],notes:[],remindDone:[]}};
 var calDate=new Date();
@@ -10592,17 +10624,17 @@ function renderBudget(){
           elapsedDays+=el;
         }
       });
-      if(plannedDays<=0||elapsedDays<=0||plan<=0){sec.style.display='none';return;}
+      if(plannedDays<=0||elapsedDays<=0||plan<=0||paid<=0){sec.style.display='none';return;}
       var daily=paid/elapsedDays;
       var projected=daily*plannedDays;
       var diff=plan-projected;
       var over=diff<0;
       var sub=document.getElementById('forecast-sub');
-      if(sub)sub.textContent='已花 '+fmt(paid)+' · 日均 '+fmt(daily);
+      if(sub)sub.textContent='按已过 '+elapsedDays+' 天推算';
       var pct=plan?Math.min(100,Math.round(projected/plan*100)):0;
       box.innerHTML=
         '<div class="bfc-row"><div class="bfc-item"><div class="bfc-amt">'+fmt(projected)+'</div><div class="bfc-lab">预计行程结束总花费</div></div>'+
-        '<div class="bfc-item"><div class="bfc-amt '+(over?'over':'under')+'">'+(over?('超支 '+fmt(Math.abs(diff))):('盈余 '+fmt(diff)))+'</div><div class="bfc-lab">对比预算 '+fmt(plan)+'</div></div></div>'+
+        '<div class="bfc-item"><div class="bfc-amt '+(over?'over':'under')+'">'+(over?('超支 '+fmt(Math.abs(diff))):('盈余 '+fmt(diff)))+'</div><div class="bfc-lab">对比预算</div></div></div>'+
         '<div class="bfc-bar"><div class="bfc-bar-fill" style="width:'+pct+'%;background:'+(over?'var(--danger)':'var(--primary)')+';"></div></div>'+
         '<div class="bfc-note">按当前日均 '+fmt(daily)+' × '+plannedDays+' 天推算；实际以行程结束为准</div>';
       sec.style.display='block';
