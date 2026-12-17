@@ -1,8 +1,12 @@
 // Service Worker for Lattiao Travel Journal PWA v98
-const CACHE_NAME = 'lattiao-travel-v144.48';
+const CACHE_NAME = 'lattiao-travel-v144.49';
+// v144.49: 不再在 install 阶段重复缓存 './index.html'。
+// './' 与 './index.html' 指向同一个 900KB+ 的单文件 app —— 两个都缓存等于首装多下
+// 900KB。实测本机到 Pages 链路只有几 KB/s，多下的这 900KB 会让「首次打开/装 PWA」
+// 多等十几秒甚至几十秒。'./index.html' 这个别名由首次访问时的 stale-while-revalidate
+// 写入（导航请求 + 别名两个 key 都写），功能不受影响。
 const ASSETS_TO_CACHE = [
   './',
-  './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
