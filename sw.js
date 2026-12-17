@@ -1,5 +1,5 @@
 // Service Worker for Lattiao Travel Journal PWA v98
-const CACHE_NAME = 'lattiao-travel-v144.47';
+const CACHE_NAME = 'lattiao-travel-v144.48';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -45,17 +45,34 @@ self.addEventListener('activate', function(event) {
 // 断网或跨境抖动时先白屏几秒才回落缓存。
 // 现在：先秒回缓存（离线也能开），同时后台静默拉新版本写回缓存，下次打开即为新版 ——
 // 「打开快」和「拿到最新」不再互相打架。
+// v144.48: 后台重验证节流。
+// 旧实现每次打开 App、每次取资源，都在后台重下整份 index.html（925KB，gzip 约 302KB）。
+// 弱网/跨境链路上这条后台下载会占满带宽，抢走「拉云端数据 + 传照片」的带宽，
+// 用户感知就是「打开慢、照片同步也慢」。现在同一资源 15 分钟内只重验证一次，
+// 且离线时完全不发请求；用户点「发现新版本 → 刷新」仍走 CACHE_NEW_INDEX 强制拉新版。
+var REVALIDATE_MIN_MS = 15 * 60 * 1000;
+var lastRevalidate = {};
+function shouldRevalidate(url) {
+  var now = Date.now();
+  var last = lastRevalidate[url] || 0;
+  return (now - last) > REVALIDATE_MIN_MS;
+}
 function staleWhileRevalidate(request, aliasKey) {
+  var url = request.url;
   return caches.open(CACHE_NAME).then(function(cache) {
     return cache.match(request).then(function(cached) {
-      var network = fetch(request).then(function(response) {
+      var offline = !!(self.navigator && self.navigator.onLine === false);
+      var due = shouldRevalidate(url);
+      // 节流期内或离线时**根本不发起网络请求**；到点才后台更新。
+      var network = (due && !offline) ? fetch(request).then(function(response) {
         if (response && response.ok) {
+          lastRevalidate[url] = Date.now();
           cache.put(request, response.clone()).catch(function(){});
           // 导航请求与 './index.html' 两个 key 都写，命中哪个都能秒开
           if (aliasKey) cache.put(aliasKey, response.clone()).catch(function(){});
         }
         return response;
-      }).catch(function() { return null; });
+      }).catch(function() { return null; }) : Promise.resolve(null);
       if (cached) { network.catch(function(){}); return cached; }
       return network;
     });

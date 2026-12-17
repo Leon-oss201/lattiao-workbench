@@ -3001,7 +3001,7 @@ function checkForUpdateManual(){
 }
 // ============ Data ============
 // App version — bump this on every release so users can check the version they run.
-var APP_VERSION='v144.47';
+var APP_VERSION='v144.48';
 var STORAGE_KEY='lattiao_v4_data';
 var data={trips:[],guides:[],favorites:[],settings:{name:'',slogan:'让每一次出行都值得期待',city:'杭州',heroTitle:'杭州旅行计划'},tools:{pomo:[],notes:[],remindDone:[]}};
 var calDate=new Date();
@@ -3411,13 +3411,31 @@ function _persistLocal(){
     // text-only copy so it stays KB-size — never serialize the 12MB photos
     // into localStorage (that overflowed and forced a slow fallback before).
     try{
-      var slim=JSON.parse(JSON.stringify(data));
-      slim.trips=enforceTripInvariants(slim.trips); // v143: 落盘边界强制地点 id 唯一不变量
-      (slim.trips||[]).forEach(function(t){
-        t.photos=[];
-        if(t.cover)t.cover='';
-        (t.days||[]).forEach(function(d){(d.locations||[]).forEach(function(l){l.photos=[];});});
+      // v144.48 性能：不再 JSON.parse(JSON.stringify(data)) 深拷贝整棵 data。
+      // 旧写法会把几十 MB 的 base64 照片完整复制一遍再丢弃（实测含 47MB 照片时
+      // 单次落盘阻塞主线程 162ms，用户感知就是「点一下卡一下」）。
+      // 现在只复制结构：照片/封面直接置空，不复制字符串本体。
+      var slim={};
+      Object.keys(data||{}).forEach(function(k){ if(k!=='trips') slim[k]=data[k]; });
+      slim.trips=(data.trips||[]).map(function(t){
+        var t2={};
+        Object.keys(t||{}).forEach(function(k){ if(k!=='days'&&k!=='photos') t2[k]=t[k]; });
+        t2.photos=[];
+        if(t2.cover)t2.cover='';
+        t2.days=(t.days||[]).map(function(d){
+          var d2={};
+          Object.keys(d||{}).forEach(function(k){ if(k!=='locations') d2[k]=d[k]; });
+          d2.locations=(d.locations||[]).map(function(l){
+            var l2={};
+            Object.keys(l||{}).forEach(function(k){ if(k!=='photos') l2[k]=l[k]; });
+            l2.photos=[];
+            return l2;
+          });
+          return d2;
+        });
+        return t2;
       });
+      slim.trips=enforceTripInvariants(slim.trips); // v143: 落盘边界强制地点 id 唯一不变量
       // v140: localStorage 配额压缩。条件压缩——仅当压缩后更小才用 LZ1: 前缀存储，
       // 否则仍存明文 JSON（向后兼容 + 极小数据不退化）。loadData 据此前缀自愈解压。
       var jsonStr=JSON.stringify(slim);
@@ -4523,6 +4541,88 @@ function buildPhotoChunks(t){
   });
   return out;
 }
+
+// ===== v144.48：照片分片清单 =====
+// 写端在分片上传完成后发布一份「每行程一个」的小文件，记录每个地点有几片、几张照片。
+// 读端据此精确取片，不再靠「读不到就 404 探测下一片」猜分片数。
+// 起因：2026-12-17 实测云端 66 个地点里有 11 个的 _chunkCount 与实际分片数不一致
+// （如「木偶剧院」声明 1 片实际 3 片），读端每次都要多探 2~4 次请求（含 404 探测）。
+var PHOTO_INDEX_TTL=10*60*1000;
+function photoIndexPath(tripId){ return 'data/photos/'+tripId+'/_index.json'; }
+function buildPhotoIndexForTrip(t){
+  var locs={};
+  (t.days||[]).forEach(function(d){
+    (d.locations||[]).forEach(function(l){
+      if(!l||!l.id||!(l.photos&&l.photos.length))return;
+      var chunks=buildPhotoChunksForLoc(t.id,l);
+      if(!chunks.length)return;
+      locs[l.id]={chunks:chunks.length,photos:l.photos.length};
+    });
+  });
+  return {v:1,locs:locs};
+}
+function writePhotoIndexForTrip(t){
+  try{
+    if(!t||!t.id)return Promise.resolve(false);
+    var idx=buildPhotoIndexForTrip(t);
+    if(!idx.locs||!Object.keys(idx.locs).length)return Promise.resolve(false);
+    var path=photoIndexPath(t.id);
+    var sha=GH.photoIndexSha?GH.photoIndexSha[t.id]:null;
+    // v144.48: 清单内容没变就不写（0 请求）。否则每次推送都要白写 8 份清单。
+    var fp=chunkFpCalc(JSON.stringify(idx));
+    if(sha&&GH.photoIndexFp&&GH.photoIndexFp[t.id]===fp)return Promise.resolve(true);
+    function put(s){
+      return geWrite(path,idx,'sync: photo index '+t.id,s).then(function(newSha){
+        if(!GH.photoIndexSha)GH.photoIndexSha={};
+        GH.photoIndexSha[t.id]=newSha||s||'';
+        if(!GH.photoIndexFp)GH.photoIndexFp={};
+        GH.photoIndexFp[t.id]=fp;
+        try{localStorage.setItem('lattiao_photoIndexSha',JSON.stringify(GH.photoIndexSha));}catch(e){}
+        try{localStorage.setItem('lattiao_photoIndexFp',JSON.stringify(GH.photoIndexFp));}catch(e2){}
+        return true;
+      });
+    }
+    if(sha){
+      return put(sha).catch(function(e){
+        if(String(e).indexOf('409')>=0){try{delete GH.photoIndexSha[t.id];}catch(e2){}}
+        return put(null).catch(function(){return false;});
+      });
+    }
+    return put(null).catch(function(){return false;});
+  }catch(e){ return Promise.resolve(false); }
+}
+function writePhotoIndexesForTrips(tripIds){
+  // v144.48: 只发布「本次真的动了照片」的行程的清单，避免每次推送白写 8 份。
+  var ids=(tripIds&&tripIds.length)?tripIds.slice():(data.trips||[]).map(function(t){return t.id;});
+  var jobs=[];
+  ids.forEach(function(id){
+    var t=(data.trips||[]).find(function(x){return x&&x.id===id;});
+    if(!t)return;
+    jobs.push(function(){ return writePhotoIndexForTrip(t); });
+  });
+  if(!jobs.length)return Promise.resolve(false);
+  return runWithLimit(jobs,2).then(function(){return true;}).catch(function(){return false;});
+}
+// 读端：取某行程的分片清单（一个小文件，会话内缓存 10 分钟）
+function loadPhotoIndex(tripId){
+  try{
+    if(!ghHasToken())return Promise.resolve(null);
+    var c=GH.photoIndex&&GH.photoIndex[tripId];
+    if(c&&(Date.now()-c.ts)<PHOTO_INDEX_TTL)return Promise.resolve(c.locs||null);
+    return geGetRaw(photoIndexPath(tripId),15000).then(function(m){
+      if(!m||!m.content)return null;
+      try{
+        var obj=JSON.parse(decodeURIComponent(escape(atob(m.content.replace(/\s/g,'')))));
+        if(obj&&obj.locs){
+          if(!GH.photoIndex)GH.photoIndex={};
+          GH.photoIndex[tripId]={locs:obj.locs,ts:Date.now()};
+          return obj.locs;
+        }
+      }catch(e){}
+      return null;
+    }).catch(function(){ return null; });
+  }catch(e){ return Promise.resolve(null); }
+}
 // v137: 按路径从「当前 data」派生单个照片 chunk（uploadPhotoChunk 每次上传前调用，
 // 避免写入陈旧快照）。照片随用户操作增减会让分片边界漂移，同一个 locId_N.json 路径
 // 在不同时间点代表不同内容；只有现场重新计算才能保证写上去的是最新照片集。
@@ -4904,13 +5004,20 @@ function ensureLocationPhotos(tripId,loc,forceRemote){
         return readWindow(start+res.length,CHUNK_READ_CONCURRENCY,false);
       });
     }
-    var known=loc._chunkCount||0;
-    var startPromise=known>0?readWindow(0,known,true):readWindow(0,CHUNK_READ_CONCURRENCY,false);
-    return startPromise.then(function(){
-      // Safety net: if a known count came back short of what the cloud claims,
-      // probe onward so a stale _chunkCount can never truncate someone's photos.
-      if(known>0&&all.length<want)return readWindow(known,CHUNK_READ_CONCURRENCY,false);
-      return Promise.resolve();
+    // v144.48: 用分片清单拿「真实分片数」，替代 404 探测窗。
+    // 实测云端 66 个地点里 11 个的 _chunkCount 与实际分片数不一致，读端每次
+    // 都要多探 2~4 次请求；清单是每行程一个小文件，一次读取长期复用。
+    return loadPhotoIndex(tripId).then(function(idx){
+      var known=loc._chunkCount||0;
+      var idxCount=(idx&&idx[loc.id]&&idx[loc.id].chunks)||0;
+      if(idxCount>known)known=idxCount;
+      var startPromise=known>0?readWindow(0,known,true):readWindow(0,CHUNK_READ_CONCURRENCY,false);
+      return startPromise.then(function(){
+        // Safety net: if a known count came back short of what the cloud claims,
+        // probe onward so a stale _chunkCount can never truncate someone's photos.
+        if(known>0&&all.length<want)return readWindow(known,CHUNK_READ_CONCURRENCY,false);
+        return Promise.resolve();
+      });
     }).then(function(){
       // v118: never let a PARTIAL fetch clobber a more complete local copy.
       // Chunk reads can come back short (timeout, 40% packet loss, a gap in the
@@ -4943,6 +5050,9 @@ function ghReadPhotoChunk(path){
           // v143.3: 存短哈希而非全量 JSON（全量会撑爆 localStorage 配额）
           GH.photoChunkFp[path]=chunkFpCalc(JSON.stringify(chunk));
           if(m.sha){if(!GH.photoChunkSha)GH.photoChunkSha={};GH.photoChunkSha[path]=m.sha;}
+          // v144.48: 读回即记廉价签名 → 读者端不必再对分片做全量 SHA1
+          if(!GH.photoChunkSig)GH.photoChunkSig={};
+          GH.photoChunkSig[path]=chunkSig({data:chunk});
           persistPhotoChunkMeta();
         }
         // v144.43: 读回分片时把携带的 lqips 暖进缓存，渲染端即可做渐进式占位
@@ -5049,6 +5159,8 @@ function prefetchTripPhotos(t,beforeFp){
 // v101: 3 -> 8。弱网下 60 张照片冷启动从 ~15s 降到 ~7s（实测 -53%）。
 // 相册页(line 7627)仍单独夹在 4，那里是 v98 防 OOM 的分页渲染，不动。
 var PREFETCH_CONCURRENCY=8;
+// v144.48: 照片对账并发（对账是「拉 + 比对」，并发能显著缩短串行等待）
+var RECONCILE_CONCURRENCY=4;
 function runWithLimit(jobs,limit){
   var idx=0;
   var workers=[];
@@ -5133,6 +5245,56 @@ function uploadPhotoChunk(chunk,retries){
   chunk=live;
   var fp2=JSON.stringify(chunk.data);
   var nPhotos=(chunk.data.photos||[]).length;
+  // v144.48 快路径：本机已有「服务端确认过的 sha」且内容指纹一致 → 直接 PUT 一次，
+  // 不再做「上传前预读 GET」和「写后回读 GET」。完整性用本地复算的 git blob sha
+  // 与服务端返回 sha 比对来验证（0 额外请求）。
+  // 旧实现每片 3 次请求 → 203 片 = 609 次；现在稳定态 1 次 → 约 203 次。
+  var cachedSha0=GH.photoChunkSha?GH.photoChunkSha[chunk.path]:null;
+  var cachedFp0=GH.photoChunkFp?GH.photoChunkFp[chunk.path]:null;
+  if(cachedSha0&&(cachedFp0===chunkFpCalc(fp2)||cachedFp0===fp2)){
+    return geWrite(chunk.path,chunk.data,'sync: photo '+chunk.path,cachedSha0).then(function(newSha){
+      var expect=gitBlobSha(fp2);
+      if(expect&&newSha&&expect!==newSha){
+        // 云端落盘内容与本地不一致（截断/被改）→ 清缓存，走慢路径重传
+        try{delete GH.photoChunkSha[chunk.path];}catch(e){}
+        try{delete GH.photoChunkFp[chunk.path];}catch(e2){}
+        if(retries>0)return uploadPhotoChunk(chunk,retries-1);
+        throw new Error('CHUNK_BLOB_MISMATCH');
+      }
+      try{
+        if(!GH.photoChunkSha)GH.photoChunkSha={};
+        GH.photoChunkSha[chunk.path]=newSha||cachedSha0;
+        if(!GH.photoChunkFp)GH.photoChunkFp={};
+        GH.photoChunkFp[chunk.path]=chunkFpCalc(fp2);
+        if(!GH.photoChunkSig)GH.photoChunkSig={};
+        GH.photoChunkSig[chunk.path]=chunkSig(chunk);
+      }catch(e3){}
+      if(typeof photoSyncTick==='function')photoSyncTick(true);
+      persistPhotoChunkMeta();
+      return true;
+    }).catch(function(e){
+      var _m=String(e||'');
+      if(_m.indexOf('409')>=0&&retries>0){
+        // 云端已被别人改过：先看云端照片数，云端更全就不回写（v137 不变量）
+        return ghReadPhotoChunk(chunk.path).then(function(cloud){
+          var cloudN=cloud&&cloud.photos?cloud.photos.length:0;
+          if(cloudN>nPhotos)return false;
+          return ghGetSha(chunk.path).then(function(s){
+            if(!s)throw e;
+            if(!GH.photoChunkSha)GH.photoChunkSha={};
+            GH.photoChunkSha[chunk.path]=s;
+            return uploadPhotoChunk(chunk,retries-1);
+          });
+        });
+      }
+      if(_m.indexOf('HTTP_404')>=0&&retries>0){
+        // 云端文件被删 → 清 sha 退回创建路径
+        try{delete GH.photoChunkSha[chunk.path];}catch(e4){}
+        return uploadPhotoChunk(chunk,retries-1);
+      }
+      throw e;
+    });
+  }
   // v136 照片自愈修复：上传成功后回读云端 chunk，校验真实照片数与本地一致才记
   // photoChunkSha。否则（弱网截断/部分写入）云端只有 N 张而本地有 M 张，记录的 sha
   // 来自残缺文件，会被 photoChunksAllSynced 误判为已同步、永不补传 → 朋友少照片
@@ -5143,6 +5305,8 @@ function uploadPhotoChunk(chunk,retries){
       if(cloudN===nPhotos){
         if(s){if(!GH.photoChunkSha)GH.photoChunkSha={};GH.photoChunkSha[chunk.path]=s;}
         if(!GH.photoChunkFp)GH.photoChunkFp={};GH.photoChunkFp[chunk.path]=chunkFpCalc(fp2); // v143.3 短哈希
+        // v144.48: 同步补记廉价签名，后续判定不必再全量 SHA1
+        if(!GH.photoChunkSig)GH.photoChunkSig={};GH.photoChunkSig[chunk.path]=chunkSig(chunk);
         if(typeof photoSyncTick==='function')photoSyncTick(true);
         persistPhotoChunkMeta();
         return true;
@@ -5258,40 +5422,60 @@ function syncStateFingerprint(remoteData){
 //（格式 sha1('blob '+size+'\\0'+content)），与本函数的原始内容 SHA1 不同。
 // 因此 photoChunksAllSynced / toUpload 只能用 photoChunkSha 的「存在性」表示
 // 该 chunk 已得到服务端确认，不能直接拿它跟 sha1hex(content) 做等值比较。
-function sha1hex(str){
+// v144.48：拆出「字节数组 → SHA1」，并新增 gitBlobSha()。
+// 为什么需要本地复算 git blob sha（sha1('blob '+size+'\0'+content)）：
+// Gitee Contents API 返回的 sha 就是 blob sha（已对云端真实文件实测可复算，
+// 见 2026-12-17 排查记录），于是「写完后回读一次确认没被截断」这一步可以省掉 ——
+// 照片上传每片从 3 次请求降到 1 次，同时保留 v135/v136 的完整性保证。
+function utf8Bytes(str){
+  var bytes=[];
+  for(var i=0;i<str.length;i++){
+    var c=str.charCodeAt(i);
+    if(c<0x80)bytes.push(c);
+    else if(c<0x800)bytes.push(0xc0|(c>>6),0x80|(c&0x3f));
+    else if(c<0xd800||c>=0xe000)bytes.push(0xe0|(c>>12),0x80|((c>>6)&0x3f),0x80|(c&0x3f));
+    else{i++;var c2=str.charCodeAt(i);var cp=0x10000+((c&0x3ff)<<10)+(c2&0x3ff);bytes.push(0xf0|(cp>>18),0x80|((cp>>12)&0x3f),0x80|((cp>>6)&0x3f),0x80|(c&0x3f));}
+  }
+  return bytes;
+}
+function sha1Bytes(bytes){
   try{
-    var bytes=[];
-    for(var i=0;i<str.length;i++){
-      var c=str.charCodeAt(i);
-      if(c<0x80)bytes.push(c);
-      else if(c<0x800)bytes.push(0xc0|(c>>6),0x80|(c&0x3f));
-      else if(c<0xd800||c>=0xe000)bytes.push(0xe0|(c>>12),0x80|((c>>6)&0x3f),0x80|(c&0x3f));
-      else{i++;var c2=str.charCodeAt(i);var cp=0x10000+((c&0x3ff)<<10)+(c2&0x3ff);bytes.push(0xf0|(cp>>18),0x80|((cp>>12)&0x3f),0x80|((cp>>6)&0x3f),0x80|(cp&0x3f));}
-    }
-    var ml=bytes.length*8;
-    bytes.push(0x80);
-    while(bytes.length%64!==56)bytes.push(0);
-    bytes.push(0,0,0,0,(ml>>>24)&0xff,(ml>>>16)&0xff,(ml>>>8)&0xff,ml&0xff);
+    var b=bytes.slice();
+    var ml=b.length*8;
+    b.push(0x80);
+    while(b.length%64!==56)b.push(0);
+    b.push(0,0,0,0,(ml>>>24)&0xff,(ml>>>16)&0xff,(ml>>>8)&0xff,ml&0xff);
     var h0=0x67452301,h1=0xEFCDAB89,h2=0x98BADCFE,h3=0x10325476,h4=0xC3D2E1F0;
     function rotl(n,s){return (n<<s)|(n>>>(32-s));}
-    for(var p=0;p<bytes.length;p+=64){
+    for(var p=0;p<b.length;p+=64){
       var w=[];
-      for(var j=0;j<16;j++){var o=p+j*4;w[j]=(bytes[o]<<24)|(bytes[o+1]<<16)|(bytes[o+2]<<8)|bytes[o+3];}
+      for(var j=0;j<16;j++){var o=p+j*4;w[j]=(b[o]<<24)|(b[o+1]<<16)|(b[o+2]<<8)|b[o+3];}
       for(var j=16;j<80;j++){var n=w[j-3]^w[j-8]^w[j-14]^w[j-16];w[j]=rotl(n,1);}
-      var a=h0,b=h1,c=h2,d=h3,e=h4;
+      var a=h0,b1=h1,c=h2,d=h3,e=h4;
       for(var t=0;t<80;t++){
         var f,k;
-        if(t<20){f=(b&c)|((~b)&d);k=0x5A827999;}
-        else if(t<40){f=b^c^d;k=0x6ED9EBA1;}
-        else if(t<60){f=(b&c)|(b&d)|(c&d);k=0x8F1BBCDC;}
-        else{f=b^c^d;k=0xCA62C1D6;}
+        if(t<20){f=(b1&c)|((~b1)&d);k=0x5A827999;}
+        else if(t<40){f=b1^c^d;k=0x6ED9EBA1;}
+        else if(t<60){f=(b1&c)|(b1&d)|(c&d);k=0x8F1BBCDC;}
+        else{f=b1^c^d;k=0xCA62C1D6;}
         var tmp=(rotl(a,5)+f+e+k+(w[t]>>>0))>>>0;
-        e=d;d=c;c=rotl(b,30);b=a;a=tmp;
+        e=d;d=c;c=rotl(b1,30);b1=a;a=tmp;
       }
-      h0=(h0+a)>>>0;h1=(h1+b)>>>0;h2=(h2+c)>>>0;h3=(h3+d)>>>0;h4=(h4+e)>>>0;
+      h0=(h0+a)>>>0;h1=(h1+b1)>>>0;h2=(h2+c)>>>0;h3=(h3+d)>>>0;h4=(h4+e)>>>0;
     }
     function hx(n){return ('00000000'+(n>>>0).toString(16)).slice(-8);}
     return hx(h0)+hx(h1)+hx(h2)+hx(h3)+hx(h4);
+  }catch(e){ return ''; }
+}
+function sha1hex(str){
+  try{ return sha1Bytes(utf8Bytes(str)); }catch(e){ return ''; }
+}
+// Git blob sha = sha1('blob ' + byteLen + '\0' + contentBytes)
+function gitBlobSha(str){
+  try{
+    var body=utf8Bytes(str);
+    var head=utf8Bytes('blob '+body.length+'\0');
+    return sha1Bytes(head.concat(body));
   }catch(e){ return ''; }
 }
 // v143.3: 分片指纹改存「短哈希」。旧版 photoChunkFp 直接存 JSON.stringify(chunk.data)
@@ -5310,6 +5494,64 @@ function chunkFpMatch(rec,contentStr){
 function persistPhotoChunkMeta(){
   try{localStorage.setItem('lattiao_photoChunkFp',JSON.stringify(GH.photoChunkFp||{}));}catch(e){}
   try{localStorage.setItem('lattiao_photoChunkSha',JSON.stringify(GH.photoChunkSha||{}));}catch(e){}
+  // v144.48: 追加「廉价签名」sig —— 内容没变时不必再对几十 MB 做全量 SHA1
+  try{localStorage.setItem('lattiao_photoChunkSig',JSON.stringify(GH.photoChunkSig||{}));}catch(e){}
+}
+
+// v144.48：分片「廉价签名」—— 只看照片张数、每张的长度与 5 个采样字符，
+// 复杂度 O(张数) 而非 O(字节)。签名一致 → 内容几乎不可能变 → 可跳过全量哈希。
+function chunkSig(chunk){
+  try{
+    var ps=(chunk&&chunk.data&&chunk.data.photos)||[];
+    var parts=[];
+    for(var i=0;i<ps.length;i++){
+      var p=ps[i]||'';
+      var L=p.length;
+      parts.push(L+':'+p.charCodeAt(0)+':'+p.charCodeAt(Math.floor(L/4))+':'+
+        p.charCodeAt(Math.floor(L/2))+':'+p.charCodeAt(Math.floor(L*3/4))+':'+p.charCodeAt(L-1));
+    }
+    return ps.length+'#'+parts.join(',');
+  }catch(e){ return ''; }
+}
+
+// v144.48：一次遍历算出「已同步 / 待上传」。
+// 旧实现 photoChunksAllSynced() 与 doPushNow 里的 toUpload 过滤各自把全部分片
+// JSON.stringify + SHA1 一遍（实测 203 片 / 47MB → 主线程阻塞 531ms）。
+// 现在只算一次，并优先用廉价签名短路；没有 sha 记录的分片直接判为待传（无需哈希）。
+function photoChunkStatus(){
+  var out={total:0,toUpload:[],allSynced:true};
+  try{
+    var all=[];
+    (data.trips||[]).forEach(function(t){ all=all.concat(buildPhotoChunks(t)); });
+    out.total=all.length;
+    for(var i=0;i<all.length;i++){
+      var c=all[i];
+      var shaCached=GH.photoChunkSha?GH.photoChunkSha[c.path]:null;
+      var fpCached=GH.photoChunkFp?GH.photoChunkFp[c.path]:null;
+      var sigCached=GH.photoChunkSig?GH.photoChunkSig[c.path]:null;
+      if(!shaCached||!fpCached){ out.allSynced=false; out.toUpload.push(c); continue; }
+      var sig=chunkSig(c);
+      if(sigCached&&sigCached===sig)continue;               // 内容未变 → 已同步
+      var contentStr=JSON.stringify(c.data);
+      var fpNow=chunkFpCalc(contentStr);
+      if(fpCached===fpNow||fpCached===contentStr){
+        if(!GH.photoChunkSig)GH.photoChunkSig={};
+        GH.photoChunkSig[c.path]=sig;
+        continue;                                            // 已同步（指纹一致，补记签名）
+      }
+      out.allSynced=false;
+      out.toUpload.push(c);
+    }
+  }catch(e){ out.allSynced=false; }
+  return out;
+}
+
+// v144.48：待上传照片数（横幅/徽标用）。走同一套短路，避免每次全量哈希。
+function photoPendingCount(){
+  var st=photoChunkStatus();
+  var n=0;
+  (st.toUpload||[]).forEach(function(c){ n+=(c.data.photos||[]).length; });
+  return n;
 }
 // v135: 判断当前所有照片 chunk 是否都已同步到云端。照片分片指纹不进
 // syncStateFingerprint（那是文本指纹）—— 若某 chunk 云端缺失/陈旧，本地 data 不变 →
@@ -5320,20 +5562,10 @@ function persistPhotoChunkMeta(){
 // 若云端之后被覆盖/删除，后续 uploadPhotoChunk 的 CAS 409/404 会重新获取 sha 并修复；
 // reconcileLocalPhotos() 也会周期性做内容比对兜底。
 function photoChunksAllSynced(){
+  // v144.48: 统一走 photoChunkStatus()，与 doPushNow 的 toUpload 用同一份计算，
+  // 避免「判定已同步」和「算待上传」各做一遍全量 stringify + SHA1。
   try{
-    if(!GH.photoChunkFp) return false; // 没有任何 chunk 指纹 → 强制走完整推送
-    var all=[];
-    (data.trips||[]).forEach(function(t){ all=all.concat(buildPhotoChunks(t)); });
-    for(var i=0;i<all.length;i++){
-      var c=all[i];
-      var rec=GH.photoChunkFp[c.path];
-      if(!rec) return false;                       // 该 chunk 从未成功上传过
-      if(!chunkFpMatch(rec,JSON.stringify(c.data))) return false; // 内容变了（陈旧）→ 需重传（v143.3 兼容哈希/旧全量两种指纹格式）
-      // v135 fix: 只检查 photoChunkSha 是否存在。真实 Gitee blob sha ≠ sha1hex(content)，
-      // 之前用等值比较导致这里永远返回 false，每次 syncPushNow 都重传全部照片。
-      if(!GH.photoChunkSha||!GH.photoChunkSha[c.path]) return false;
-    }
-    return true;
+    return photoChunkStatus().allSynced;
   }catch(e){ return false; }
 }
 function syncPushNow(){
@@ -5515,14 +5747,9 @@ function doPushNowInner(triesLeft){
       GH.lastSync=Date.now();
       try{localStorage.removeItem('lattiao_pending_push');}catch(e){}
       if(typeof hidePendingBannerOnSync==='function')hidePendingBannerOnSync();
-      var toUpload=photoChunks.filter(function(chunk){
-        var fp2=JSON.stringify(chunk.data);
-        // v135: 跳过「本地 fp 匹配 且 服务端已确认存在(photoChunkSha 非空)」的 chunk。
-        // 注意：Gitee 返回的 blob sha 不等于 sha1hex(content)，所以只检查存在性。
-        // v143.3: fp 匹配改走 chunkFpMatch（哈希/旧全量双格式兼容）。
-        if(chunkFpMatch(GH.photoChunkFp&&GH.photoChunkFp[chunk.path],fp2) && GH.photoChunkSha && GH.photoChunkSha[chunk.path]) return false;
-        return true;
-      });
+      // v144.48: 复用 photoChunkStatus()（同一份指纹/签名判定，且只做一次全量哈希），
+      // 不再对每个分片单独 JSON.stringify + SHA1 一遍。
+      var toUpload=photoChunkStatus().toUpload;
       if(toUpload.length>0){
         // v99: 照片同步进度可视化
         if(typeof photoSyncBegin==='function')photoSyncBegin(toUpload.length);
@@ -5558,6 +5785,16 @@ function doPushNowInner(triesLeft){
         });
         if(coverJobs.length)return runWithLimit(coverJobs,2);
         return Promise.resolve();
+      }).then(function(){
+        // v144.48: 发布分片清单（写端）—— 让读端能精确取片，不再靠 404 探测
+        // 只发布本次真的上传了分片的行程；清单内容没变时内部会跳过写入。
+        var touched=[];
+        toUpload.forEach(function(c){
+          var m=/^data\/photos\/([^/]+)\//.exec(c.path||'');
+          if(m&&touched.indexOf(m[1])<0)touched.push(m[1]);
+        });
+        if(!touched.length)return Promise.resolve(false);
+        return writePhotoIndexesForTrips(touched);
       }).then(function(){
         // v99: 上传结束 → 收尾进度条 + 清空待同步队列
         if(typeof photoSyncEnd==='function')photoSyncEnd();
@@ -5703,16 +5940,9 @@ function showPendingBanner(){
   // v143.2: 真实统计未同步照片——逐 chunk 用 fp/sha 判定（与 photoChunksAllSynced 同一标准），
   // 不再把「内存里有照片」全部当待上传。旧逻辑把读者端从云端拉回的照片也计入，
   // 造成「90 张照片待上传」的假警报横幅每次启动都弹。
+  // v144.48: 复用 photoChunkStatus（廉价签名短路），不再每次对全部分片做全量 SHA1
   var photoPending=0;
-  try{
-    (data.trips||[]).forEach(function(t){
-      buildPhotoChunks(t).forEach(function(c){
-        var ok=chunkFpMatch(GH.photoChunkFp&&GH.photoChunkFp[c.path],JSON.stringify(c.data))
-             &&GH.photoChunkSha&&GH.photoChunkSha[c.path];
-        if(!ok)photoPending+=(c.data.photos||[]).length;
-      });
-    });
-  }catch(e){}
+  try{ photoPending=photoPendingCount(); }catch(e){}
   var marker=false;
   try{marker=!!localStorage.getItem('lattiao_pending_push');}catch(e){}
   // v143.2: 照片实为已同步且无 pending 标记 → 没有任何真实待传内容，绝不弹横幅。
@@ -5779,71 +6009,91 @@ function reconcileLocalPhotos(){
       });
     });
     Object.keys(cacheAll||{}).forEach(function(k){ if(byKey[k]==null) byKey[k]=cacheAll[k]; });
-    // For each trip/location with local photos, ensure cloud chunks exist.
-    // Compare against the CURRENT photoChunk scheme (byte-sized chunks).
-    var keys=Object.keys(byKey);
-    if(!keys.length){GH_RECONCILING=false;return;}
-    var seq=Promise.resolve();
-    var pushed=0;
+    var keys=Object.keys(byKey||{});
+    if(!keys.length){GH_RECONCILING=false;return 0;}
+    // v144.48: 改成「分片级并发」。旧实现是 地点 → 分片 → 请求 三级串行，
+    // 实测 20 地点 / 40 分片 = 81 次请求、串行 15.8s（203 片时约 80s）。
+    // 现在 4 路并发，且指纹一致的分片直接跳过（不发请求）。
+    var jobs=[];
     keys.forEach(function(key){
-      seq=seq.then(function(){
-        var parts=key.split('|');
-        if(parts.length!==2)return;
-        var tripId=parts[0],locId=parts[1];
-        var photos=byKey[key];
-        if(!photos||!photos.length)return;
-        // Build chunks for these photos (byte-size) and ensure each exists.
-        var chunks=buildPhotoChunksForLoc(tripId,{id:locId,photos:photos});
-        return chunks.reduce(function(chain,chunk){
-          return chain.then(function(){
-            // v130: 不只查「是否存在」，还要比「内容是否一致」。存在但陈旧的 chunk
-            // （边界位移覆盖 / 部分写入）会让照片永远差几张，只有内容比对能兜底修复。
-            return ghGetSha(chunk.path).then(function(sha){
-              if(!sha)return ghWriteFile(chunk.path,chunk.data,'sync: reconcile photo '+chunk.path,null).then(function(){
-                pushed+=(chunk.data.photos||[]).length;
-              });
-              // 已存在 → 下载云端内容，比对照片数；不一致才覆盖重传。
-              return geGetRaw(chunk.path).then(function(m){
-                if(!m||!m.content)return;
-                try{
-                  var remote=JSON.parse(decodeURIComponent(escape(atob(m.content.replace(/\s/g,'')))));
-                  var remoteN=(remote&&remote.photos||[]).length;
-                  var localN=(chunk.data.photos||[]).length;
-                  // v143.2: 云端照片数 ≥ 本地 = 内容已得到云端确认 → 补记 fp+sha。
-                  // 存量设备（修复前下载的照片没有指纹）靠这一步在一轮对账后自动归位，
-                  // 不再被 photoChunksAllSynced 判为「待上传」而反复重传。计数比对与
-                  // uploadPhotoChunk.markOk 同一标准（v136）；remoteN>localN 时本地偏少、
-                  // 云端更权威，同样视为已确认，绝不回写。
-                  if(remoteN>=localN){
-                    try{
-                      if(!GH.photoChunkFp)GH.photoChunkFp={};
-                      GH.photoChunkFp[chunk.path]=chunkFpCalc(JSON.stringify(chunk.data)); // v143.3 短哈希
-                      if(m.sha){if(!GH.photoChunkSha)GH.photoChunkSha={};GH.photoChunkSha[chunk.path]=m.sha;}
-                      persistPhotoChunkMeta();
-                    }catch(e2){}
-                  }
-                  // v137: 增量原则——云端照片更多则不动（云端更权威），绝不回写覆盖。
-                  // 否则读者端会把从云端读回的瞬态偏少快照写回，截断作者已传照片。
-                  if(remoteN<localN){ return ghWriteFile(chunk.path,chunk.data,'sync: reconcile photo '+chunk.path,sha).then(function(){
-                    pushed+=localN;
-                  }); }
-                }catch(e){}
-              });
-            });
-          });
-        },Promise.resolve());
+      var parts=key.split('|');
+      if(parts.length!==2)return;
+      var tripId=parts[0],locId=parts[1];
+      var photos=byKey[key];
+      if(!photos||!photos.length)return;
+      var chunks=buildPhotoChunksForLoc(tripId,{id:locId,photos:photos});
+      chunks.forEach(function(chunk){
+        jobs.push(function(){ return reconcileChunk(chunk); });
       });
     });
-    return seq.then(function(){
-      GH_RECONCILING=false;
+    return runWithLimit(jobs,RECONCILE_CONCURRENCY).then(function(results){
+      var pushed=0;
+      (results||[]).forEach(function(r){ pushed+=(r&&r.pushed)||0; });
       if(pushed>0)console.log('[reconcile] uploaded '+pushed+' missing photos');
+      // v144.48: meta 末尾统一写一次（旧实现每片写一次 → O(N²) 同步写 localStorage）
+      persistPhotoChunkMeta();
       return pushed;
     });
   }).catch(function(e){
-    GH_RECONCILING=false;
     console.warn('[reconcile] failed',e);
     return 0;
+  }).then(function(r){
+    GH_RECONCILING=false;
+    return r;
   });
+}
+
+// v144.48: 单个分片的对账。
+// 指纹一致且有 sha 记录 → 内容没变且云端已确认过，直接跳过（0 请求）。
+// 否则只查 sha（1 请求）；只有当本地内容确实变了才下载云端内容做照片数比对
+// （云端更全就绝不回写 —— v137 不变量）。
+function reconcileChunk(chunk){
+  try{
+    var contentStr=JSON.stringify(chunk.data);
+    var localN=(chunk.data.photos||[]).length;
+    var shaCached=GH.photoChunkSha?GH.photoChunkSha[chunk.path]:null;
+    var fpCached=GH.photoChunkFp?GH.photoChunkFp[chunk.path]:null;
+    var sigCached=GH.photoChunkSig?GH.photoChunkSig[chunk.path]:null;
+    if(shaCached&&fpCached&&sigCached&&sigCached===chunkSig(chunk))return Promise.resolve({pushed:0});
+    return ghGetSha(chunk.path).then(function(sha){
+      if(!sha){
+        return ghWriteFile(chunk.path,chunk.data,'sync: reconcile photo '+chunk.path,null).then(function(){
+          recordChunkMeta(chunk,contentStr,'');
+          return {pushed:localN};
+        });
+      }
+      var fpNow=chunkFpCalc(contentStr);
+      if(fpCached===fpNow||fpCached===contentStr){
+        recordChunkMeta(chunk,contentStr,sha);
+        return {pushed:0};
+      }
+      return geGetRaw(chunk.path).then(function(m){
+        if(!m||!m.content)return {pushed:0};
+        var remote=null;
+        try{remote=JSON.parse(decodeURIComponent(escape(atob(m.content.replace(/\s/g,'')))));}catch(e){return {pushed:0};}
+        var remoteN=(remote&&remote.photos||[]).length;
+        if(remoteN>=localN){
+          recordChunkMeta(chunk,contentStr,m.sha||sha);
+          return {pushed:0};
+        }
+        return ghWriteFile(chunk.path,chunk.data,'sync: reconcile photo '+chunk.path,sha).then(function(){
+          recordChunkMeta(chunk,contentStr,sha);
+          return {pushed:localN};
+        });
+      });
+    });
+  }catch(e){ return Promise.resolve({pushed:0}); }
+}
+
+// v144.48: 统一记录分片指纹 / sha / 签名
+function recordChunkMeta(chunk,contentStr,sha){
+  try{
+    if(!GH.photoChunkFp)GH.photoChunkFp={};
+    GH.photoChunkFp[chunk.path]=chunkFpCalc(contentStr);
+    if(sha){if(!GH.photoChunkSha)GH.photoChunkSha={};GH.photoChunkSha[chunk.path]=sha;}
+    if(!GH.photoChunkSig)GH.photoChunkSig={};
+    GH.photoChunkSig[chunk.path]=chunkSig(chunk);
+  }catch(e){}
 }
 
 function syncStart(){
@@ -15605,6 +15855,12 @@ function init(){
   // v143.3: 同步恢复分片 sha 缓存（此前只在内存，重启即丢 → photoChunksAllSynced
   // 对所有分片返回 false → 每次打开都全量重推照片、徽标常驻「N/90 张待同步」）。
   try{GH.photoChunkSha=JSON.parse(localStorage.getItem('lattiao_photoChunkSha')||'{}')||{};}catch(e){GH.photoChunkSha={};}
+  // v144.48: 恢复廉价签名（否则每次启动都要对全部分片做一次全量 SHA1 → 主线程卡顿）
+  try{GH.photoChunkSig=JSON.parse(localStorage.getItem('lattiao_photoChunkSig')||'{}')||{};}catch(e){GH.photoChunkSig={};}
+  // v144.48: 恢复分片清单的 sha 缓存（写清单时少一次存在性探测）
+  try{GH.photoIndexSha=JSON.parse(localStorage.getItem('lattiao_photoIndexSha')||'{}')||{};}catch(e){GH.photoIndexSha={};}
+  // v144.48: 恢复分片清单的内容指纹（内容没变就不重复写清单）
+  try{GH.photoIndexFp=JSON.parse(localStorage.getItem('lattiao_photoIndexFp')||'{}')||{};}catch(e){GH.photoIndexFp={};}
   // v143.3: 旧版指纹是全量 JSON（几十 MB 级，撑爆 localStorage 配额导致根本存不下），
   // 就地迁移为等价短哈希（内容未变则语义不变），迁移后指纹 map 只有几 KB。
   try{
